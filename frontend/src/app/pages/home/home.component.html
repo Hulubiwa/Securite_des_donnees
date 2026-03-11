@@ -1,0 +1,109 @@
+@if (error()) {
+  <div class="alert alert-error">{{ error() }}</div>
+}
+
+<section class="card">
+  <h2>1 — Veille du tirage</h2>
+  <p class="help">Génération de <code>D</code> (256 bits), publication de <code>R = h(D)</code>. Libellé de session (public).</p>
+  <div class="row">
+    <input type="text" [(ngModel)]="journalLabel" placeholder="Ex : Loto session février 2026" class="input" />
+    <button type="button" class="btn btn-primary" (click)="veille()" [disabled]="loading()">Créer engagement</button>
+  </div>
+</section>
+
+<section class="card">
+  <h2>2 — Jour J</h2>
+  <p class="help">Source publique : <strong>prix de l’or (USD)</strong> à une <strong>date</strong> donnée. Le serveur construit <code>J = "gold_price=…|date=…"</code> puis <code>G = t(h(D ⊕ h(J)))</code>.</p>
+  @if (selected(); as d) {
+    <p class="meta">Tirage : <strong>{{ d.id.slice(0, 8) }}…</strong> — Statut : <span class="badge">{{ d.status }}</span></p>
+    <div class="kv">
+      <span class="k">R</span>
+      <span class="mono v">{{ d.R_hex }}</span>
+    </div>
+    @if (d.status === 'committed') {
+      <div class="grid-2">
+        <label>Date du tirage (YYYY-MM-DD)</label>
+        <input type="text" [(ngModel)]="drawDate" placeholder="2026-02-13" class="input" />
+        <label>Prix de l'or (USD)</label>
+        <input type="number" [(ngModel)]="goldPrice" placeholder="2874.35" class="input" step="0.01" />
+      </div>
+      <p class="help"><strong>J utilisé</strong> (aperçu) : <code class="mono-inline">{{ jPreview() }}</code></p>
+      <button type="button" class="btn btn-primary" (click)="jourJ()" [disabled]="loading()">Effectuer le tirage</button>
+    }
+    @if (d.status === 'drawn' || d.status === 'revealed') {
+      <div class="kv">
+        <span class="k">Date</span><span class="v">{{ d.draw_date || '—' }}</span>
+        <span class="k">Prix or (USD)</span><span class="v">{{ d.gold_price ?? '—' }}</span>
+        <span class="k">J</span><span class="mono v small">{{ d.J || '—' }}</span>
+        <span class="k">G</span><span class="v grille-inline">{{ d.G?.join(' — ') }}</span>
+      </div>
+    }
+    @if (d.status === 'drawn') {
+      <button type="button" class="btn" (click)="reveal()" [disabled]="loading()">Révéler D (publication)</button>
+    }
+    @if (d.status === 'revealed' && d.D_hex) {
+      <div class="kv">
+        <span class="k">D</span>
+        <span class="mono v small">{{ d.D_hex }}</span>
+      </div>
+    }
+  } @else {
+    <p class="muted">Sélectionnez un tirage ci-dessous ou créez-en un à l’étape 1.</p>
+  }
+</section>
+
+<section class="card">
+  <h2>3 — Vérification publique indépendante</h2>
+  <p class="help">Saisir <strong>date</strong> + <strong>prix de l’or</strong> : le client reconstruit <code>J</code> comme le serveur, puis <code>POST /api/verify</code> contrôle <code>h(D)=R</code> et <code>G</code>.</p>
+  <div class="grid">
+    <label>R (hex)</label>
+    <input class="input mono" [(ngModel)]="verifyR" />
+    <label>D (hex, 64 car.)</label>
+    <input class="input mono" [(ngModel)]="verifyD" />
+    <label>Date du tirage</label>
+    <input class="input" [(ngModel)]="verifyDate" placeholder="2026-02-13" />
+    <label>Prix de l'or (USD)</label>
+    <input type="number" [(ngModel)]="verifyGoldPrice" class="input" step="0.01" placeholder="2874.35" />
+    <label>G (6 numéros)</label>
+    <input class="input" [(ngModel)]="verifyG" placeholder="ex: 3 12 18 25 33 41" />
+  </div>
+  <div class="row">
+    <button type="button" class="btn btn-primary" (click)="runVerify()">Vérifier</button>
+    <button type="button" class="btn btn-ghost" (click)="fillVerifyFromSelected()">Remplir depuis tirage révélé</button>
+  </div>
+  @if (verifyResult(); as r) {
+    <div class="result" [class.ok]="r.valid" [class.ko]="!r.valid">
+      @if (r.J_used) {
+        <p class="mono small">J utilisé : {{ r.J_used }}</p>
+      }
+      @if (r.valid) {
+        <strong>Vérification réussie</strong> — Tirage conforme au protocole.
+      } @else {
+        <strong>Échec</strong> — h(D)=R : {{ r.h_D_equals_R }} · G recalculé = G : {{ r.g_matches }}
+        @if (r.G_recomputed) {
+          <p class="mono small">G recalculé : {{ r.G_recomputed.join(' ') }}</p>
+        }
+      }
+    </div>
+  }
+</section>
+
+<section class="card">
+  <h2>Tirages enregistrés</h2>
+  <button type="button" class="btn btn-ghost" (click)="refresh()">Rafraîchir</button>
+  <ul class="draw-list">
+    @for (d of draws(); track d.id) {
+      <li>
+        <button type="button" class="link" (click)="selectDraw(d)">{{ d.journal_label }}</button>
+        <span class="badge">{{ d.status }}</span>
+        @if (d.draw_date) {
+          <span class="muted small">{{ d.draw_date }}</span>
+        } @else {
+          <span class="muted small">{{ d.created_at | slice:0:10 }}</span>
+        }
+      </li>
+    } @empty {
+      <li class="muted">Aucun tirage.</li>
+    }
+  </ul>
+</section>
