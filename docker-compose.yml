@@ -1,0 +1,21 @@
+services:
+  backend:
+    build: ./backend
+    container_name: loto-backend
+    ports:
+      - "8000:8000"
+    volumes:
+      - loto-data:/app/data
+    environment:
+      - PYTHONUNBUFFERED=1
+
+  frontend:
+    build: ./frontend
+    container_name: loto-frontend
+    ports:
+      - "8080:80"
+    depends_on:
+      - backend
+
+volumes:
+  loto-data:
